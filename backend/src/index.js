@@ -5,12 +5,16 @@ const killPort = require('kill-port');
 const path = require('path');
 const itemsRouter = require('./routes/items');
 const statsRouter = require('./routes/stats');
-
+console.log("Starting backend server...");
 const app = express();
 const PORT = parseInt(process.env.PORT, 10) || 4001;
 
 // Middleware
-app.use(cors({ origin: `http://localhost:${PORT}` }));
+app.use(cors(
+    process.env.NODE_ENV === 'production'
+        ? { origin: process.env.FRONTEND_URL }
+        : { origin: /^http:\/\/localhost:\d+$/ }
+));
 app.use(express.json());
 app.use(morgan('dev'));
 
@@ -25,12 +29,12 @@ if (process.env.NODE_ENV === 'production') {
         res.sendFile(path.resolve(__dirname, 'client', 'build', 'index.html'));
     });
 }
-
+console.log("Server started");
 const startServer = (port) => {
     const server = app.listen(port, () => {
         console.log(`Backend running on http://localhost:${port}`);
     });
-
+console.log("Server listening on port", port);
     const shutdownHandler = (signal) => {
         console.log(`\nCaught ${signal}. Shutting down gracefully...`);
         server.close(() => {
@@ -51,14 +55,16 @@ const startServer = (port) => {
         shutdownHandler('uncaughtException');
     });
 };
-
-// Kill port BEFORE starting server
-killPort(PORT, 'tcp')
-    .then(() => {
-        console.log(`Port ${PORT} killed. Starting fresh server...`);
-        startServer(PORT);
-    })
-    .catch((err) => {
-        console.warn(`Port ${PORT} may not have been in use. Starting server anyway...`);
-        startServer(PORT);
-    });
+if (process.env.NODE_ENV === 'production') {
+    killPort(PORT, 'tcp')
+        .then(() => {
+            console.log(`Port ${PORT} killed. Starting fresh server...`);
+            startServer(PORT);
+        })
+        .catch(() => {
+            console.warn(`Port ${PORT} may not have been in use. Starting server anyway...`);
+            startServer(PORT);
+        });
+} else {
+    startServer(PORT);
+}
